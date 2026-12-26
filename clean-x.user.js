@@ -3,6 +3,10 @@
 // @namespace    https://github.com/redbullmarx/clean-x
 // @version      3.0.0
 // @description  Default X/Twitter Home to Following, keep only For you & Following tabs, trim left sidebar, and hide Subscribe to Premium, What's happening, & Who to follow.
+// @homepageURL  https://github.com/redbullmarx/clean-x
+// @supportURL   https://github.com/redbullmarx/clean-x/issues
+// @updateURL    https://github.com/redbullmarx/clean-x/releases/latest/download/clean-x.meta.js
+// @downloadURL  https://github.com/redbullmarx/clean-x/releases/latest/download/clean-x.user.js
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @run-at       document-start
@@ -11,27 +15,23 @@
 // ==/UserScript==
 
 /*
- * Functional core, imperative shell.
+ * How it works
+ *  - Everything the script hides is hidden by CSS, injected before the page paints.
+ *  - Each run copies the page regions it cares about (left menu, right sidebar, Home
+ *    tabs) into snapshots. Each snapshot node keeps `ref`, the element it came from.
+ *  - `update` works out which data-xclean-* marks should exist and what else to do
+ *    (click Following, add the Settings link), and returns those as effect objects.
+ *    `reconcile` adds missing marks and removes stale ones; `boot` applies the effects.
+ *  - Rules only apply once their anchor element is found, so when X changes its
+ *    markup the page stays cluttered rather than breaking.
  *
- *   observe : DOM            → Facts               (shell; the only DOM reads)
- *   update  : (State, Event) → { State, Effect[] } (core; pure)
- *   perform : Effect         → DOM                 (shell; the only DOM writes)
- *
- * Facts hold frozen plain-data snapshots of the few page regions we care about.
- * Each snapshot node keeps `ref`, an opaque handle to its element: the core
- * compares refs by identity and puts them into effects, but never calls them.
- *
- * Everything the script hides is hidden by CSS. The core only decides which
- * data-xclean-* marks *should* exist; `reconcile` diffs that against the marks
- * that *do* exist, so stale marks are removed automatically, like a virtual DOM.
- *
- * Run `node --test` to unit-test the core without a browser.
+ * Run `node --test` for the unit tests.
  */
 (() => {
   'use strict';
 
   // ===========================================================================
-  // CORE: pure functions over plain data. No DOM, no clock, no shared state.
+  // LOGIC: works on page snapshots and returns the changes to make.
   // ===========================================================================
 
   // ---- Combinators -----------------------------------------------------------
@@ -40,7 +40,7 @@
   const anyOf = (...preds) => (x) => preds.some((p) => p(x));
   /** First non-null result of f over list, without evaluating past it. */
   const firstSome = (list, f) => list.reduce((hit, x) => hit ?? f(x), null);
-  /** Memoise a pure unary function on object identity. */
+  /** Memoise a unary function on object identity. */
   const memo = (f) => {
     const cache = new WeakMap();
     return (k) => {
@@ -74,7 +74,7 @@
     settings: 'data-xclean-settings', // the injected Settings <a>
     injected: 'data-xclean-injected', // root of injected Settings item ("1"/"0" = labelled)
   });
-  /** Marks owned by reconciliation: present iff the core asks for them this frame. */
+  /** Marks managed by `reconcile`: present only while `update` asks for them. */
   const MANAGED = freeze([ATTR.hide, ATTR.tablist, ATTR.keep, ATTR.homeExtra, ATTR.navlist]);
   const STORAGE_KEY = 'xclean:off';
 
@@ -174,7 +174,7 @@
   const isActivePath = (current, path) => current === path || current.startsWith(`${path}/`);
   const routeOf = (path) => (path === '/home' || path === '/' ? 'home' : 'other');
 
-  // ---- Effects (descriptions of work, performed by the shell) ------------------
+  // ---- Effects (changes to make; applied in boot) --------------------------------
   const fx = freeze({
     attr: (el, name, value) => freeze({ type: 'attr', el, name, value }), // value null = remove
     rootAttr: (name, value) => freeze({ type: 'rootAttr', name, value }),
@@ -241,7 +241,7 @@
   ];
   const TODAYS_NEWS = new Set(["today's news", 'today’s news']);
 
-  // ---- Stylesheet (pure function of config) ------------------------------------------
+  // ---- Stylesheet ------------------------------------------------------------------
   const ON = `html:not([${ATTR.off}])`;
   const HIDE = '{ display: none !important; }';
   const navRootsCss = () => {
@@ -593,7 +593,7 @@
   });
 
   // ===========================================================================
-  // SHELL: the only code that touches the DOM, the clock, storage or timers.
+  // BROWSER: reads the page, applies changes, runs timers and listeners.
   // ===========================================================================
 
   const boot = (config) => {
@@ -820,7 +820,7 @@
     schedule();
   };
 
-  // Userscript managers run this with `window`; Node (unit tests) gets the pure core.
+  // Userscript managers run this with `window`; Node (unit tests) gets the exports.
   if (typeof window === 'undefined') module.exports = core;
   else boot(DEFAULT_CONFIG);
 })();

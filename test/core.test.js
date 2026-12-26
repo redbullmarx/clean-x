@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the pure core of clean-x.user.js. Run: node --test
+// Unit tests for clean-x.user.js. Run: node --test
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../clean-x.user.js');
@@ -8,7 +8,7 @@ const { ATTR, DEFAULT_CONFIG: CFG } = core;
 const step = core.update(CFG);
 
 // ---- helpers ------------------------------------------------------------------
-/** Deep-freeze inputs: any mutation inside the (strict-mode) core would throw. */
+/** Deep-freeze inputs so any accidental mutation inside the script throws. */
 const deepFreeze = (o, seen = new WeakSet()) => {
   if (o && typeof o === 'object' && !seen.has(o)) {
     seen.add(o);
@@ -17,7 +17,7 @@ const deepFreeze = (o, seen = new WeakSet()) => {
   }
   return o;
 };
-/** Snapshot-shaped element; `ref` is an opaque handle, as in the real shell. */
+/** Snapshot-shaped element; `ref` stands in for the real DOM element. */
 const h = (tag, attrs = {}, ...children) => ({
   ref: { el: tag, attrs },
   tag,
@@ -303,7 +303,7 @@ test('update is deterministic: same state and event, same result', () => {
   assert.deepEqual(step(s, e), step(s, e));
 });
 
-test('buildCss: pure, one rule per line, follows config', () => {
+test('buildCss: deterministic, one rule per line, follows config', () => {
   const css = core.buildCss(CFG);
   assert.equal(css, core.buildCss(CFG));
   assert.ok(css.split('\n').every((line) => /\{[^}]*\}$/.test(line)));

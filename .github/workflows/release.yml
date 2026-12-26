@@ -1,0 +1,49 @@
+name: Release
+
+# Runs when a version tag is pushed (scripts/release.sh does this).
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write # needed to create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Test
+        run: |
+          node --check clean-x.user.js
+          node --test
+
+      - name: Check the tag matches @version
+        run: |
+          version=$(scripts/version.sh)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match @version $version in clean-x.user.js"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build release files
+        run: |
+          mkdir dist
+          cp clean-x.user.js dist/
+          # Header only: userscript managers poll this small file to check for updates
+          sed -n '1,/==\/UserScript==/p' clean-x.user.js > dist/clean-x.meta.js
+          scripts/changelog.sh "$VERSION" > dist/notes.md
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/clean-x.user.js dist/clean-x.meta.js \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file dist/notes.md \
+            --verify-tag

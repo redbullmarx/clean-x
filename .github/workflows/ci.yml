@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Syntax check
+        run: node --check clean-x.user.js
+      - name: Unit tests
+        run: node --test
+      - name: Current @version has changelog notes
+        run: scripts/changelog.sh "$(scripts/version.sh)" > /dev/null
